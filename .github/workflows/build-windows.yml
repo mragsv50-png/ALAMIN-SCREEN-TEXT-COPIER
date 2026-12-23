@@ -37,8 +37,8 @@ jobs:
       - name: Publish installer to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: ALAMIN SCREEN TEXT COPIER v1.0.0
+          tag_name: v1.1.0
+          name: ALAMIN SCREEN TEXT COPIER v1.1.0
           files: |
             release/ALAMIN_SCREEN_TEXT_COPIER_Setup.exe
             dist/ALAMIN_SCREEN_TEXT_COPIER.exe
