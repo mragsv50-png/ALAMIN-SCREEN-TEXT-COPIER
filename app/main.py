@@ -10,7 +10,7 @@ from PySide6.QtGui import QAction, QPixmap, QImage, QPainter, QPen, QColor, QGui
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QLabel, QPushButton, QTextEdit,
     QVBoxLayout, QHBoxLayout, QSystemTrayIcon, QMenu, QMessageBox,
-    QLineEdit, QDialog, QFormLayout, QCheckBox, QFileDialog, QStatusBar, QStyle, QListWidget, QDialogButtonBox
+    QLineEdit, QDialog, QFormLayout, QCheckBox, QFileDialog, QStatusBar, QStyle, QListWidget, QDialogButtonBox, QComboBox
 )
 from PySide6.QtCore import QSettings
 import keyboard
@@ -115,7 +115,7 @@ class RegionOverlay(QWidget):
             self.close()
 
 class SettingsDialog(QDialog):
-    def __init__(self, parent, api_key, auto_start):
+    def __init__(self, parent, api_key, auto_start, cleanup_mode="exact", language_mode="en", accuracy_mode="fast"):
         super().__init__(parent)
         self.setWindowTitle("Settings")
         self.setMinimumWidth(430)
@@ -125,6 +125,24 @@ class SettingsDialog(QDialog):
         self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.key_edit.setPlaceholderText("Paste your LipiClear API key")
         form.addRow("LipiClear API Key:", self.key_edit)
+        self.cleanup_combo = QComboBox()
+        for label, value in [("Exact — হুবহু উদ্ধার", "exact"), ("Handwriting — হিজিবিজি পরিষ্কার", "handwriting"), ("Formatted — ফরম্যাটেড নোট", "formatted"), ("Table — টেবিল/রসিদ", "table")]:
+            self.cleanup_combo.addItem(label, value)
+        idx = self.cleanup_combo.findData(cleanup_mode)
+        self.cleanup_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        form.addRow("Cleanup Mode:", self.cleanup_combo)
+        self.language_combo = QComboBox()
+        for label, value in [("English", "en"), ("বাংলা + English (Mixed)", "mixed"), ("বাংলা", "bn")]:
+            self.language_combo.addItem(label, value)
+        idx = self.language_combo.findData(language_mode)
+        self.language_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        form.addRow("Language:", self.language_combo)
+        self.accuracy_combo = QComboBox()
+        for label, value in [("Fast — দ্রুত", "fast"), ("Deep — নিখুঁত বিশ্লেষণ", "deep")]:
+            self.accuracy_combo.addItem(label, value)
+        idx = self.accuracy_combo.findData(accuracy_mode)
+        self.accuracy_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        form.addRow("Accuracy Mode:", self.accuracy_combo)
         layout.addLayout(form)
         self.start_check = QCheckBox("Start automatically when Windows starts")
         self.start_check.setChecked(auto_start)
@@ -246,10 +264,16 @@ class MainWindow(QMainWindow):
             except Exception: pass
 
     def open_settings(self):
-        dlg = SettingsDialog(self, self.api_key(), is_autostart_enabled())
+        dlg = SettingsDialog(self, self.api_key(), is_autostart_enabled(),
+                             self.settings.value("cleanupMode", "exact"),
+                             self.settings.value("languageMode", "en"),
+                             self.settings.value("accuracyMode", "fast"))
         if dlg.exec():
             try:
                 self.save_api_key(dlg.key_edit.text())
+                self.settings.setValue("cleanupMode", dlg.cleanup_combo.currentData())
+                self.settings.setValue("languageMode", dlg.language_combo.currentData())
+                self.settings.setValue("accuracyMode", dlg.accuracy_combo.currentData())
                 autostart_set(dlg.start_check.isChecked())
                 self.statusBar().showMessage("Settings saved.")
             except Exception as e:
@@ -395,8 +419,9 @@ class MainWindow(QMainWindow):
                 API_URL,
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                 json={
-                    "cleanupMode": "exact",
-                    "languageMode": "en",
+                    "accuracyMode": self.settings.value("accuracyMode", "fast"),
+                    "cleanupMode": self.settings.value("cleanupMode", "exact"),
+                    "languageMode": self.settings.value("languageMode", "en"),
                     "images": [{
                         "fileName": "screen.jpg",
                         "mimeType": "image/jpeg",
