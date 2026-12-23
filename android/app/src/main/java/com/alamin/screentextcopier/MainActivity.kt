@@ -98,10 +98,16 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFE3F2FD.toInt(), 0xFFF3E5F5.toInt())
+            )
         }
         root.addView(TextView(this).apply {
             text = "ALAMIN SCREEN TEXT COPIER"
-            textSize = 22f
+            textSize = 24f
+            setTextColor(0xFF1565C0.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
             text = "Popup bubble থেকে যেকোনো screen-এর লেখা copy করুন।"
@@ -128,10 +134,15 @@ class MainActivity : Activity() {
 
         root.addView(Button(this).apply {
             text = "Save Settings"
+            setBackgroundColor(0xFF2E7D32.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
             setOnClickListener { saveSettings(); toast("Settings saved.") }
         })
 
         popupButton = Button(this).apply {
+            setBackgroundColor(0xFF1565C0.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 18f
             setOnClickListener { togglePopup() }
         }
         root.addView(popupButton)

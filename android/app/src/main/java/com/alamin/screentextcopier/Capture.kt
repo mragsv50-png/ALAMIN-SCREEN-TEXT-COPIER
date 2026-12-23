@@ -61,8 +61,23 @@ class CaptureActivity : Activity() {
             return
         }
         startForegroundService(Intent(this, CaptureService::class.java))
+        // Android 14+: mediaProjection foreground service must be running
+        // before getMediaProjection/createVirtualDisplay, so wait briefly.
+        Handler(Looper.getMainLooper()).postDelayed({
+            try {
+                startCapture(resultCode, data)
+            } catch (e: Exception) {
+                Toast.makeText(this, "Capture error: ${e.message}", Toast.LENGTH_LONG).show()
+                cleanup()
+                finish()
+            }
+        }, 600)
+    }
+
+    private fun startCapture(resultCode: Int, data: Intent) {
         val manager = getSystemService(MediaProjectionManager::class.java)
         projection = manager.getMediaProjection(resultCode, data)
+        projection?.registerCallback(object : MediaProjection.Callback() {}, Handler(Looper.getMainLooper()))
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(metrics)
