@@ -1,0 +1,6 @@
+PySide6>=6.7,<7
+requests>=2.31,<3
+Pillow>=10,<12
+mss>=9,<11
+keyboard>=0.13.5,<1
+keyring>=25,<27
