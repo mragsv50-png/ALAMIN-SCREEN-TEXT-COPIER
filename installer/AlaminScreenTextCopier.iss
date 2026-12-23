@@ -1,5 +1,5 @@
 #define MyAppName "ALAMIN SCREEN TEXT COPIER"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Mr. Alamin"
 #define MyAppExeName "ALAMIN_SCREEN_TEXT_COPIER.exe"
 
