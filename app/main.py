@@ -1,4 +1,4 @@
-import sys, io, os, threading, traceback, sqlite3
+import sys, io, os, threading, traceback, sqlite3, base64
 from pathlib import Path
 from datetime import datetime
 
@@ -18,9 +18,9 @@ import keyring
 import winreg
 
 APP_NAME = "ALAMIN SCREEN TEXT COPIER"
-API_URL = "https://api.ocr.space/parse/image"
+API_URL = "https://lipiclear.ai.studio/api/v1/extract"
 KEYRING_SERVICE = "AlaminScreenTextCopier"
-KEYRING_USER = "OCRSPACE_API_KEY"
+KEYRING_USER = "LIPICLEAR_API_KEY"
 ORG = "AlaminTools"
 APP_ID = "ScreenTextCopier"
 
@@ -123,8 +123,8 @@ class SettingsDialog(QDialog):
         form = QFormLayout()
         self.key_edit = QLineEdit(api_key)
         self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key_edit.setPlaceholderText("Paste your OCR.space API key")
-        form.addRow("OCR.space API Key:", self.key_edit)
+        self.key_edit.setPlaceholderText("Paste your LipiClear API key")
+        form.addRow("LipiClear API Key:", self.key_edit)
         layout.addLayout(form)
         self.start_check = QCheckBox("Start automatically when Windows starts")
         self.start_check.setChecked(auto_start)
@@ -372,14 +372,14 @@ class MainWindow(QMainWindow):
             return
         key = self.api_key()
         if not key:
-            QMessageBox.information(self, "API key needed", "Open Settings and enter your OCR.space API Key first.")
+            QMessageBox.information(self, "API key needed", "Open Settings and enter your LipiClear API Key first.")
             self.open_settings()
             key = self.api_key()
             if not key: return
         if self.busy: return
         self.busy = True
         self.capture_btn.setEnabled(False)
-        self.statusBar().showMessage("Uploading screenshot to OCR.space…")
+        self.statusBar().showMessage("Uploading screenshot to LipiClear…")
         try:
             payload = self.image_bytes()
         except Exception as e:
@@ -393,19 +393,27 @@ class MainWindow(QMainWindow):
         try:
             response = requests.post(
                 API_URL,
-                headers={"apikey": key},
-                data={"language": "eng", "OCREngine": "2", "isOverlayRequired": "false"},
-                files={"file": ("screen.jpg", payload, "image/jpeg")},
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={
+                    "cleanupMode": "exact",
+                    "languageMode": "en",
+                    "images": [{
+                        "fileName": "screen.jpg",
+                        "mimeType": "image/jpeg",
+                        "data": base64.b64encode(payload).decode("ascii"),
+                    }],
+                },
                 timeout=(15, 120)
             )
             response.raise_for_status()
             data = response.json()
-            if data.get("IsErroredOnProcessing"):
-                msg = data.get("ErrorMessage", "OCR.space could not process this image.")
-                if isinstance(msg, list): msg = "\\n".join(str(x) for x in msg)
+            if isinstance(data, dict) and data.get("error"):
+                err = data["error"]
+                msg = err.get("message", str(err)) if isinstance(err, dict) else str(err)
                 raise RuntimeError(str(msg))
-            parsed = data.get("ParsedResults") or []
-            text = "\\n\\n".join(x.get("ParsedText", "") for x in parsed).strip()
+            results = (data.get("results") or []) if isinstance(data, dict) else []
+            parts = [str(x.get("cleanedText") or x.get("text") or "") for x in results if isinstance(x, dict)]
+            text = chr(10).join(parts).strip()
             if not text: text = ""
             self.signals.ocr_done.emit(text)
         except Exception as e:
@@ -427,7 +435,7 @@ class MainWindow(QMainWindow):
         self.busy = False
         self.capture_btn.setEnabled(True)
         self.statusBar().showMessage("OCR failed.")
-        QMessageBox.critical(self, "OCR error", f"{error}\\n\\nCheck internet connection, API key, and OCR.space free limits.")
+        QMessageBox.critical(self, "OCR error", f"{error}\\n\\nCheck internet connection, API key, and LipiClear credit balance.")
 
     def copy_result(self):
         text = self.result.toPlainText()
