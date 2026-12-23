@@ -1,0 +1,41 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/build-android.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.7"
+      - name: Build debug APK
+        working-directory: android
+        run: gradle assembleDebug --stacktrace
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ALAMIN_SCREEN_TEXT_COPIER.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ALAMIN-SCREEN-TEXT-COPIER-ANDROID
+          path: ALAMIN_SCREEN_TEXT_COPIER.apk
+          if-no-files-found: error
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v1.0.0
+          name: ALAMIN SCREEN TEXT COPIER Android v1.0.0
+          files: ALAMIN_SCREEN_TEXT_COPIER.apk
