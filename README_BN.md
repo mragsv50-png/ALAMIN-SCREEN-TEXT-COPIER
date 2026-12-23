@@ -2,7 +2,7 @@
 
 **প্রস্তুতকারক:** Mr. Alamin  
 **সংস্করণ:** 1.0.0  
-**OCR:** OCR.space Free API — English, Engine 2
+**OCR:** LipiClear API — English
 
 ## কী কী আছে
 - Windows desktop application (Qt interface)
@@ -29,7 +29,7 @@
 5. ZIP extract করুন।
 6. `ALAMIN_SCREEN_TEXT_COPIER_Setup.exe` চালিয়ে ইনস্টল করুন।
 7. Start Menu বা Desktop shortcut থেকে অ্যাপ চালান।
-8. Settings-এ নিজের OCR.space API Key দিন।
+8. Settings-এ নিজের LipiClear API Key দিন।
 9. `Alt+Q` চাপুন, স্ক্রিনের অংশ drag করে নির্বাচন করুন।
 10. OCR শেষ হলে text box-এ `Ctrl+A`, `Ctrl+C`; অন্য অ্যাপে `Ctrl+V`।
 
@@ -41,8 +41,8 @@
 
 ## নিরাপত্তা ও সীমাবদ্ধতা
 - API Key এই PC-র Windows Credential Manager-এ রাখা হয়; source code-এ hardcode করা নেই।
-- OCR-এর জন্য screenshot OCR.space-এর সার্ভারে পাঠানো হয়। ব্যক্তিগত/গোপন তথ্যের ছবি পাঠাবেন না।
-- Free API-র quota, rate limit, upload size এবং availability OCR.space পরিবর্তন করতে পারে। বর্তমান সীমা তাদের অফিসিয়াল ডকুমেন্টেশন দেখুন: https://ocr.space/ocrapi
+- OCR-এর জন্য screenshot LipiClear-এর সার্ভারে পাঠানো হয়। ব্যক্তিগত/গোপন তথ্যের ছবি পাঠাবেন না।
+- API-র credit, rate limit, upload size এবং availability LipiClear পরিবর্তন করতে পারে।
 - `Alt+Q` অন্য কোনো অ্যাপের shortcut-এর সঙ্গে conflict করলে Settings থেকে এখনো পরিবর্তন করা যায় না; কোডে `keyboard.add_hotkey("alt+q", ...)` পরিবর্তন করে rebuild করতে হবে।
 - Windows-এর security policy অনুযায়ী কিছু elevated/admin অ্যাপের উপর global hotkey কাজ নাও করতে পারে। প্রয়োজন হলে অ্যাপটিকেও একই privilege-এ চালাতে হতে পারে।
 - OCR ভুল করতে পারে; কপি করার আগে যাচাই করুন।
