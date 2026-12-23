@@ -36,6 +36,6 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.0.0
-          name: ALAMIN SCREEN TEXT COPIER Android v1.0.0
+          tag_name: android-v1.1.1
+          name: ALAMIN SCREEN TEXT COPIER Android v1.1.1
           files: ALAMIN_SCREEN_TEXT_COPIER.apk
