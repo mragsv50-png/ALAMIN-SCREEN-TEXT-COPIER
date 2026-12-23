@@ -72,9 +72,17 @@ class BubbleService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        startActivity(Intent(this, CaptureActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        })
+                        if (CaptureHolder.ready) {
+                            view.visibility = View.INVISIBLE
+                            view.postDelayed({
+                                CaptureHolder.grab(this@BubbleService)
+                                view.postDelayed({ view.visibility = View.VISIBLE }, 900)
+                            }, 250)
+                        } else {
+                            startActivity(Intent(this, CaptureActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                        }
                     }
                     true
                 }
@@ -86,6 +94,7 @@ class BubbleService : Service() {
     }
 
     override fun onDestroy() {
+        CaptureHolder.reset(this)
         bubble?.let { runCatching { windowManager.removeView(it) } }
         bubble = null
         super.onDestroy()

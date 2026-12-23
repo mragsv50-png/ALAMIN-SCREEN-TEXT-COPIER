@@ -23,6 +23,73 @@ import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
 
+/** Keeps ONE screen-capture session alive so permission is asked only once,
+ *  until Popup Off. Every bubble tap reuses it. */
+object CaptureHolder {
+    private var projection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private var width = 0
+    private var height = 0
+    val ready: Boolean get() = projection != null && reader != null
+
+    fun init(context: Context, resultCode: Int, data: Intent) {
+        reset(context, stopService = false)
+        val manager = context.getSystemService(MediaProjectionManager::class.java)
+        projection = manager.getMediaProjection(resultCode, data)
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() { projection = null; reader = null }
+        }, Handler(Looper.getMainLooper()))
+        val metrics = context.resources.displayMetrics
+        width = metrics.widthPixels
+        height = metrics.heightPixels
+        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        virtualDisplay = projection?.createVirtualDisplay(
+            "screen-capture", width, height, metrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            reader?.surface, null, null
+        )
+    }
+
+    fun grab(context: Context, attempt: Int = 0) {
+        try {
+            val image = reader?.acquireLatestImage()
+            if (image == null) {
+                if (attempt < 10) {
+                    Handler(Looper.getMainLooper()).postDelayed({ grab(context, attempt + 1) }, 300)
+                } else {
+                    Toast.makeText(context, "Screen ধরা যাচ্ছে না, আবার bubble-এ click করুন।", Toast.LENGTH_LONG).show()
+                }
+                return
+            }
+            val plane = image.planes[0]
+            val rowPadding = plane.rowStride - plane.pixelStride * width
+            val bitmap = Bitmap.createBitmap(
+                width + rowPadding / plane.pixelStride, height, Bitmap.Config.ARGB_8888
+            )
+            bitmap.copyPixelsFromBuffer(plane.buffer)
+            image.close()
+            val cropped = Bitmap.createBitmap(bitmap, 0, 0, width, height)
+            val file = File(context.cacheDir, "capture.jpg")
+            FileOutputStream(file).use { cropped.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            context.startActivity(Intent(context, CropActivity::class.java).apply {
+                putExtra("path", file.absolutePath)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        } catch (e: Exception) {
+            Toast.makeText(context, "Capture error: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun reset(context: Context, stopService: Boolean = true) {
+        runCatching { virtualDisplay?.release() }
+        runCatching { reader?.close() }
+        runCatching { projection?.stop() }
+        virtualDisplay = null; reader = null; projection = null
+        if (stopService) context.stopService(Intent(context, CaptureService::class.java))
+    }
+}
+
 class CaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onCreate() {
@@ -35,7 +102,7 @@ class CaptureService : Service() {
             2,
             Notification.Builder(this, channelId)
                 .setContentTitle("ALAMIN SCREEN TEXT COPIER")
-                .setContentText("Screen capture চলছে…")
+                .setContentText("Popup চালু আছে — permission আর চাইবে না।")
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .build()
         )
@@ -43,12 +110,13 @@ class CaptureService : Service() {
 }
 
 class CaptureActivity : Activity() {
-    private var projection: MediaProjection? = null
-    private var virtualDisplay: VirtualDisplay? = null
-    private var reader: ImageReader? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (CaptureHolder.ready) {
+            CaptureHolder.grab(this)
+            finish()
+            return
+        }
         val manager = getSystemService(MediaProjectionManager::class.java)
         startActivityForResult(manager.createScreenCaptureIntent(), 1001)
     }
@@ -61,71 +129,17 @@ class CaptureActivity : Activity() {
             return
         }
         startForegroundService(Intent(this, CaptureService::class.java))
-        // Android 14+: mediaProjection foreground service must be running
-        // before getMediaProjection/createVirtualDisplay, so wait briefly.
         Handler(Looper.getMainLooper()).postDelayed({
             try {
-                startCapture(resultCode, data)
+                CaptureHolder.init(this, resultCode, data)
+                Handler(Looper.getMainLooper()).postDelayed({
+                    CaptureHolder.grab(this)
+                    finish()
+                }, 700)
             } catch (e: Exception) {
                 Toast.makeText(this, "Capture error: ${e.message}", Toast.LENGTH_LONG).show()
-                cleanup()
                 finish()
             }
         }, 600)
-    }
-
-    private fun startCapture(resultCode: Int, data: Intent) {
-        val manager = getSystemService(MediaProjectionManager::class.java)
-        projection = manager.getMediaProjection(resultCode, data)
-        projection?.registerCallback(object : MediaProjection.Callback() {}, Handler(Looper.getMainLooper()))
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealMetrics(metrics)
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
-        val density = metrics.densityDpi
-        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-        virtualDisplay = projection?.createVirtualDisplay(
-            "screen-capture", width, height, density,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader?.surface, null, null
-        )
-        Handler(Looper.getMainLooper()).postDelayed({ grabFrame(width, height) }, 700)
-    }
-
-    private fun grabFrame(width: Int, height: Int) {
-        try {
-            val image = reader?.acquireLatestImage()
-            if (image == null) {
-                Handler(Looper.getMainLooper()).postDelayed({ grabFrame(width, height) }, 400)
-                return
-            }
-            val plane = image.planes[0]
-            val rowPadding = plane.rowStride - plane.pixelStride * width
-            val bitmap = Bitmap.createBitmap(
-                width + rowPadding / plane.pixelStride, height, Bitmap.Config.ARGB_8888
-            )
-            bitmap.copyPixelsFromBuffer(plane.buffer)
-            image.close()
-            val cropped = Bitmap.createBitmap(bitmap, 0, 0, width, height)
-            val file = File(cacheDir, "capture.jpg")
-            FileOutputStream(file).use { cropped.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-            cleanup()
-            startActivity(Intent(this, CropActivity::class.java).apply {
-                putExtra("path", file.absolutePath)
-            })
-            finish()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Capture error: ${e.message}", Toast.LENGTH_LONG).show()
-            cleanup()
-            finish()
-        }
-    }
-
-    private fun cleanup() {
-        runCatching { virtualDisplay?.release() }
-        runCatching { reader?.close() }
-        runCatching { projection?.stop() }
-        stopService(Intent(this, CaptureService::class.java))
     }
 }
