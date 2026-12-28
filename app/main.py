@@ -18,7 +18,7 @@ import keyring
 import winreg
 
 APP_NAME = "ALAMIN SCREEN TEXT COPIER"
-API_URL = "https://lipiclear.ai.studio/api/v1/extract"
+API_URL = "https://lipistudio.ai.studio/api/v1/extract"
 KEYRING_SERVICE = "AlaminScreenTextCopier"
 KEYRING_USER = "LIPICLEAR_API_KEY"
 ORG = "AlaminTools"
