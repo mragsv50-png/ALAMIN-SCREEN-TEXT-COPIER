@@ -31,7 +31,7 @@ object Prefs {
 }
 
 object LipiClearApi {
-    private const val API_URL = "https://lipiclear.ai.studio/api/v1/extract"
+    private const val API_URL = "https://lipistudio.ai.studio/api/v1/extract"
 
     fun extract(context: Context, bitmap: Bitmap): String {
         val key = Prefs.apiKey(context)
