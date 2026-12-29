@@ -351,15 +351,14 @@ class MainWindow(QMainWindow):
         self.current_image = qimg
         pix = QPixmap.fromImage(qimg).scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self.preview.setPixmap(pix)
-        # Auto-copy flow: keep the app window hidden so focus stays in the
-        # app the user is working in (e.g. the sheet). OCR starts now and
-        # the result is copied to the clipboard in on_ocr_done; the user
-        # only has to press Ctrl+V. The window is shown only on error.
+        # Show the app window again right after capture so it never
+        # looks like the app disappeared. OCR + auto-copy still run.
+        self.show_window()
         self.statusBar().showMessage("Screen area captured. Starting OCR…")
         self.run_ocr()
 
     def on_capture_cancelled(self):
-        if getattr(self, '_was_visible', True): self.show_window()
+        self.show_window()
         self.statusBar().showMessage("Capture cancelled.")
 
     def paste_image(self):
