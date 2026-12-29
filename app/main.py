@@ -159,13 +159,24 @@ class SettingsDialog(QDialog):
         buttons.addStretch(1); buttons.addWidget(cancel); buttons.addWidget(save)
         layout.addLayout(buttons)
 
+def make_logo(size=128):
+    pix = QPixmap(size, size); pix.fill(Qt.GlobalColor.transparent)
+    pr = QPainter(pix); pr.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pr.setBrush(QColor("#1565c0")); pr.setPen(Qt.PenStyle.NoPen)
+    pr.drawRoundedRect(4,4,size-8,size-8,24,24)
+    pr.setBrush(QColor("#ffffff"))
+    for i,w in enumerate((0.62,0.62,0.42)):
+        pr.drawRoundedRect(int(size*0.19), int(size*(0.28+i*0.18)), int(size*w), int(size*0.09), 6,6)
+    pr.setBrush(QColor("#ffc107")); pr.drawEllipse(int(size*0.68), int(size*0.68), int(size*0.2), int(size*0.2))
+    pr.end(); return pix
+
 class MainWindow(QMainWindow):
     def __init__(self, start_background=False):
         super().__init__()
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(520, 420)
         self.resize(900, 680)
-        self.setWindowIcon(QIcon())
+        self.setWindowIcon(QIcon(make_logo()))
         self.settings = QSettings(ORG, APP_ID)
         self.signals = Signals()
         self.signals.hotkey.connect(self.capture_region)
@@ -200,7 +211,9 @@ class MainWindow(QMainWindow):
         """)
         subtitle = QLabel("Capture any screen area • English OCR • Copy and paste anywhere")
         subtitle.setStyleSheet("color:#667085")
-        layout.addWidget(title); layout.addWidget(subtitle)
+        head = QHBoxLayout(); logo_lbl = QLabel(); logo_lbl.setPixmap(make_logo(56)); head.addWidget(logo_lbl); head.addWidget(title); head.addStretch(1)
+        layout.addLayout(head); layout.addWidget(subtitle)
+        self.apply_theme(self.settings.value("theme", "light"))
         actions = QHBoxLayout()
         self.capture_btn = QPushButton("📸 Capture screen  (Alt+Q)")
         self.capture_btn.clicked.connect(self.capture_region)
@@ -208,9 +221,11 @@ class MainWindow(QMainWindow):
         paste_btn.clicked.connect(self.paste_image)
         open_btn = QPushButton("Open image")
         open_btn.clicked.connect(self.open_image)
+        self.theme_btn = QPushButton("🌙 Dark")
+        self.theme_btn.clicked.connect(self.toggle_theme)
         settings_btn = QPushButton("Settings")
         settings_btn.clicked.connect(self.open_settings)
-        actions.addWidget(self.capture_btn); actions.addWidget(paste_btn); actions.addWidget(open_btn); actions.addStretch(1); actions.addWidget(settings_btn)
+        actions.addWidget(self.capture_btn); actions.addWidget(paste_btn); actions.addWidget(open_btn); actions.addStretch(1); actions.addWidget(self.theme_btn); actions.addWidget(settings_btn)
         layout.addLayout(actions)
         self.preview = QLabel("No screenshot selected")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -287,8 +302,31 @@ class MainWindow(QMainWindow):
             except Exception as e:
                 QMessageBox.critical(self, "Settings error", str(e))
 
+    def apply_theme(self, theme):
+        self.theme = theme; self.settings.setValue("theme", theme)
+        if theme == "dark":
+            self.setStyleSheet("""
+                QMainWindow { background:#121212; } QLabel { color:#eeeeee; }
+                QPushButton { background:#1e88e5; color:white; border:none; border-radius:10px; padding:12px 18px; font-size:15px; font-weight:700; }
+                QPushButton:hover { background:#42a5f5; } QPushButton:disabled { background:#616161; }
+                QTextEdit { background:#1e1e1e; color:#eeeeee; border:2px solid #1e88e5; border-radius:10px; font-size:15px; padding:8px; }
+                QCheckBox { color:#eeeeee; } QStatusBar { color:#eeeeee; }
+            """)
+            if hasattr(self, "theme_btn"): self.theme_btn.setText("☀️ Light")
+        else:
+            self.setStyleSheet("""
+                QMainWindow { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #e3f2fd, stop:1 #f3e5f5); }
+                QPushButton { background:#1565c0; color:white; border:none; border-radius:10px; padding:12px 18px; font-size:15px; font-weight:700; }
+                QPushButton:hover { background:#1e88e5; } QPushButton:disabled { background:#90a4ae; }
+                QTextEdit { background:white; border:2px solid #90caf9; border-radius:10px; font-size:15px; padding:8px; }
+            """)
+            if hasattr(self, "theme_btn"): self.theme_btn.setText("🌙 Dark")
+    def toggle_theme(self):
+        self.apply_theme("light" if getattr(self, "theme", "light") == "dark" else "dark")
+
     def capture_region(self):
         if self.busy: return
+        self._was_visible = self.isVisible()
         self.hide()
         QApplication.processEvents()
         QTimer.singleShot(250, self._begin_overlay)
@@ -321,7 +359,7 @@ class MainWindow(QMainWindow):
         self.run_ocr()
 
     def on_capture_cancelled(self):
-        self.show_window()
+        if getattr(self, '_was_visible', True): self.show_window()
         self.statusBar().showMessage("Capture cancelled.")
 
     def paste_image(self):
@@ -479,14 +517,15 @@ class MainWindow(QMainWindow):
                 self.tray.showMessage(APP_NAME, "Text copied — paste with Ctrl+V.", QSystemTrayIcon.MessageIcon.Information, 2000)
         else:
             self.statusBar().showMessage("OCR finished. No text detected.")
-            self.show_window()
-            QMessageBox.information(self, "No text detected", "No readable English text was detected. Try a sharper or larger selection.")
+            if self.isVisible(): QMessageBox.information(self, "No text detected", "No readable English text was detected. Try a sharper or larger selection.")
 
     def on_ocr_error(self, error):
         self.busy = False
         self.capture_btn.setEnabled(True)
         self.statusBar().showMessage("OCR failed.")
-        self.show_window()
+        if not self.isVisible():
+            self.tray.showMessage(APP_NAME, "OCR failed — open the app to see the error.", QSystemTrayIcon.MessageIcon.Warning, 3000)
+            return
         QMessageBox.critical(self, "OCR error", f"{error}\\n\\nCheck internet connection, API key, and LipiClear credit balance.")
 
     def copy_result(self):
