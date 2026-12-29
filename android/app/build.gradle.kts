@@ -11,8 +11,8 @@ android {
         applicationId = "com.alamin.screentextcopier"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = "1.5.0"
     }
 
     buildTypes {
