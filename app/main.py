@@ -305,7 +305,10 @@ class MainWindow(QMainWindow):
         self.current_image = qimg
         pix = QPixmap.fromImage(qimg).scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self.preview.setPixmap(pix)
-        self.show_window()
+        # Auto-copy flow: keep the app window hidden so focus stays in the
+        # app the user is working in (e.g. the sheet). OCR starts now and
+        # the result is copied to the clipboard in on_ocr_done; the user
+        # only has to press Ctrl+V. The window is shown only on error.
         self.statusBar().showMessage("Screen area captured. Starting OCR…")
         self.run_ocr()
 
@@ -319,7 +322,8 @@ class MainWindow(QMainWindow):
         if mime.hasImage():
             self.current_image = clipboard.image()
             self.preview.setPixmap(QPixmap.fromImage(self.current_image).scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-            self.statusBar().showMessage("Screenshot pasted. Click Extract text.")
+            self.statusBar().showMessage("Screenshot pasted. Starting OCR…")
+            self.run_ocr()
         else:
             QMessageBox.information(self, "Clipboard", "No image found. Take a screenshot with Win+Shift+S, then return and press Ctrl+V.")
 
@@ -332,7 +336,8 @@ class MainWindow(QMainWindow):
                 return
             self.current_image = img
             self.preview.setPixmap(QPixmap.fromImage(img).scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-            self.statusBar().showMessage("Image loaded. Click Extract text.")
+            self.statusBar().showMessage("Image loaded. Starting OCR…")
+            self.run_ocr()
 
     def init_history(self):
         with sqlite3.connect(self.db_path) as db:
@@ -381,12 +386,12 @@ class MainWindow(QMainWindow):
         for quality in (90, 82, 74, 66, 58, 50):
             buf = io.BytesIO()
             pil.save(buf, format="JPEG", quality=quality, optimize=True)
-            if buf.tell() <= 950_000:
+            if buf.tell() <= 450_000:
                 return buf.getvalue()
-        pil.thumbnail((2200, 2200))
+        pil.thumbnail((1600, 1600))
         buf = io.BytesIO()
         pil.save(buf, format="JPEG", quality=48, optimize=True)
-        if buf.tell() > 950_000:
+        if buf.tell() > 450_000:
             raise ValueError("Image is too large for the free API after compression. Select a smaller screen area.")
         return buf.getvalue()
 
@@ -396,6 +401,7 @@ class MainWindow(QMainWindow):
             return
         key = self.api_key()
         if not key:
+            self.show_window()
             QMessageBox.information(self, "API key needed", "Open Settings and enter your LipiClear API Key first.")
             self.open_settings()
             key = self.api_key()
@@ -428,7 +434,7 @@ class MainWindow(QMainWindow):
                         "data": base64.b64encode(payload).decode("ascii"),
                     }],
                 },
-                timeout=(15, 120)
+                timeout=(15, 90)
             )
             response.raise_for_status()
             data = response.json()
@@ -440,9 +446,15 @@ class MainWindow(QMainWindow):
             parts = [str(x.get("cleanedText") or x.get("text") or "") for x in results if isinstance(x, dict)]
             text = chr(10).join(parts).strip()
             if not text: text = ""
+            self._retried = False
             self.signals.ocr_done.emit(text)
         except Exception as e:
-            self.signals.ocr_error.emit(str(e))
+            if not getattr(self, "_retried", False):
+                self._retried = True
+                self._ocr_worker(payload, key)
+                return
+            self._retried = False
+            self.signals.ocr_error.emit(str(e) + "\n\nServer is slow right now. Wait a few seconds and try again, or select a smaller area.")
 
     def on_ocr_done(self, text):
         self.busy = False
@@ -452,14 +464,21 @@ class MainWindow(QMainWindow):
             with sqlite3.connect(self.db_path) as db:
                 db.execute("INSERT INTO history (created, text) VALUES (?, ?)", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), text))
                 db.commit()
-        self.statusBar().showMessage("OCR finished. Select text and press Ctrl+C, or use Copy result.")
-        if not text:
+        if text:
+            QApplication.clipboard().setText(text)
+            self.statusBar().showMessage("Copied automatically. Paste anywhere with Ctrl+V.")
+            if not self.isVisible():
+                self.tray.showMessage(APP_NAME, "Text copied — paste with Ctrl+V.", QSystemTrayIcon.MessageIcon.Information, 2000)
+        else:
+            self.statusBar().showMessage("OCR finished. No text detected.")
+            self.show_window()
             QMessageBox.information(self, "No text detected", "No readable English text was detected. Try a sharper or larger selection.")
 
     def on_ocr_error(self, error):
         self.busy = False
         self.capture_btn.setEnabled(True)
         self.statusBar().showMessage("OCR failed.")
+        self.show_window()
         QMessageBox.critical(self, "OCR error", f"{error}\\n\\nCheck internet connection, API key, and LipiClear credit balance.")
 
     def copy_result(self):
