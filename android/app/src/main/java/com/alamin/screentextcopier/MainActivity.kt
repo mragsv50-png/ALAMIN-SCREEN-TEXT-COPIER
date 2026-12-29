@@ -34,10 +34,15 @@ object LipiClearApi {
     private const val API_URL = "https://lipistudio.ai.studio/api/v1/extract"
 
     fun extract(context: Context, bitmap: Bitmap): String {
+        return try { extractOnce(context, bitmap) } catch (e: Exception) { extractOnce(context, bitmap) }
+    }
+    private fun extractOnce(context: Context, bitmapIn: Bitmap): String {
+        val scale = minOf(1f, 1600f / maxOf(bitmapIn.width, bitmapIn.height))
+        val bitmap = if (scale < 1f) Bitmap.createScaledBitmap(bitmapIn, (bitmapIn.width*scale).toInt(), (bitmapIn.height*scale).toInt(), true) else bitmapIn
         val key = Prefs.apiKey(context)
         if (key.isBlank()) throw IllegalStateException("Settings-এ LipiClear API key বসান।")
         val baos = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 88, baos)
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 72, baos)
         val body = JSONObject().apply {
             put("accuracyMode", Prefs.accuracy(context))
             put("cleanupMode", Prefs.cleanup(context))
@@ -51,7 +56,7 @@ object LipiClearApi {
         val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000
-            readTimeout = 120000
+            readTimeout = 90000
             doOutput = true
             setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Content-Type", "application/json")
