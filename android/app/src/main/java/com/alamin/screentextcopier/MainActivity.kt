@@ -105,7 +105,7 @@ class MainActivity : Activity() {
             setPadding(pad, pad, pad, pad)
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFFE3F2FD.toInt(), 0xFFF3E5F5.toInt())
+                if (getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("dark", false)) intArrayOf(0xFF121212.toInt(), 0xFF1E1E1E.toInt()) else intArrayOf(0xFFE3F2FD.toInt(), 0xFFF3E5F5.toInt())
             )
         }
         root.addView(TextView(this).apply {
@@ -150,6 +150,14 @@ class MainActivity : Activity() {
             textSize = 18f
             setOnClickListener { togglePopup() }
         }
+        root.addView(Button(this).apply {
+            val dark = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("dark", false)
+            text = if (dark) "☀️ Light" else "🌙 Dark"
+            setBackgroundColor(0xFF6A1B9A.toInt()); setTextColor(0xFFFFFFFF.toInt()); textSize = 16f
+            setOnClickListener {
+                getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("dark", !dark).apply(); recreate()
+            }
+        })
         root.addView(popupButton)
         root.addView(TextView(this).apply {
             text = "Popup Show করলে screen-এর এক পাশে ছোট bubble ভেসে থাকবে। টেনে যেকোনো জায়গায় move করা যাবে। Bubble-এ click করলে screen capture করে লেখা বের হবে। Popup Off করলে bubble hide হয়ে যাবে।"
