@@ -163,7 +163,8 @@ class MainWindow(QMainWindow):
     def __init__(self, start_background=False):
         super().__init__()
         self.setWindowTitle(APP_NAME)
-        self.setMinimumSize(760, 560)
+        self.setMinimumSize(520, 420)
+        self.resize(900, 680)
         self.setWindowIcon(QIcon())
         self.settings = QSettings(ORG, APP_ID)
         self.signals = Signals()
@@ -190,11 +191,18 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         title = QLabel(APP_NAME)
         title.setStyleSheet("font-size:22px;font-weight:700;color:#172b4d")
+        self.setStyleSheet("""
+            QMainWindow { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #e3f2fd, stop:1 #f3e5f5); }
+            QPushButton { background:#1565c0; color:white; border:none; border-radius:10px; padding:12px 18px; font-size:15px; font-weight:700; }
+            QPushButton:hover { background:#1e88e5; }
+            QPushButton:disabled { background:#90a4ae; }
+            QTextEdit { background:white; border:2px solid #90caf9; border-radius:10px; font-size:15px; padding:8px; }
+        """)
         subtitle = QLabel("Capture any screen area • English OCR • Copy and paste anywhere")
         subtitle.setStyleSheet("color:#667085")
         layout.addWidget(title); layout.addWidget(subtitle)
         actions = QHBoxLayout()
-        self.capture_btn = QPushButton("Capture screen  (Alt+Q)")
+        self.capture_btn = QPushButton("📸 Capture screen  (Alt+Q)")
         self.capture_btn.clicked.connect(self.capture_region)
         paste_btn = QPushButton("Paste screenshot  (Ctrl+V)")
         paste_btn.clicked.connect(self.paste_image)
@@ -215,9 +223,9 @@ class MainWindow(QMainWindow):
         self.result.setAcceptRichText(False)
         layout.addWidget(self.result, 1)
         bottom = QHBoxLayout()
-        run_btn = QPushButton("Extract text")
+        run_btn = QPushButton("🔍 Extract text")
         run_btn.clicked.connect(self.run_ocr)
-        copy_btn = QPushButton("Copy result  (Ctrl+C)")
+        copy_btn = QPushButton("📋 Copy")
         copy_btn.clicked.connect(self.copy_result)
         clear_btn = QPushButton("Clear")
         clear_btn.clicked.connect(self.clear_all)
