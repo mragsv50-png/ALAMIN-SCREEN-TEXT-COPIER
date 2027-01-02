@@ -246,6 +246,9 @@ class MainWindow(QMainWindow):
         run_btn.clicked.connect(self.run_ocr)
         voice_btn = QPushButton("🎤 Voice typing")
         voice_btn.clicked.connect(self.voice_typing)
+        self.voice_lang_btn = QPushButton("EN")
+        self.voice_lang_btn.setToolTip("Voice language: English / বাংলা")
+        self.voice_lang_btn.clicked.connect(self.toggle_voice_lang)
         copy_btn = QPushButton("📋 Copy")
         copy_btn.clicked.connect(self.copy_result)
         clear_btn = QPushButton("Clear")
@@ -254,10 +257,11 @@ class MainWindow(QMainWindow):
         self.enhance_check.setToolTip("Apply contrast and sharpening before OCR.")
         history_btn = QPushButton("History")
         history_btn.clicked.connect(self.show_history)
-        bottom.addWidget(run_btn); bottom.addWidget(voice_btn); bottom.addWidget(copy_btn); bottom.addWidget(clear_btn)
+        bottom.addWidget(run_btn); bottom.addWidget(voice_btn); bottom.addWidget(self.voice_lang_btn); bottom.addWidget(copy_btn); bottom.addWidget(clear_btn)
         bottom.addWidget(self.enhance_check); bottom.addWidget(history_btn); bottom.addStretch(1)
         layout.addLayout(bottom)
         self.setStatusBar(QStatusBar())
+        self.voice_lang_btn.setText("বাংলা" if self.settings.value("voiceLang","en-US")=="bn-BD" else "EN")
 
     def build_tray(self):
         self.tray = QSystemTrayIcon(self)
@@ -534,6 +538,13 @@ class MainWindow(QMainWindow):
             return
         QMessageBox.critical(self, "OCR error", f"{error}\\n\\nCheck internet connection, API key, and LipiClear credit balance.")
 
+    def toggle_voice_lang(self):
+        cur = self.settings.value("voiceLang", "en-US")
+        nxt = "bn-BD" if cur == "en-US" else "en-US"
+        self.settings.setValue("voiceLang", nxt)
+        self.voice_lang_btn.setText("বাংলা" if nxt == "bn-BD" else "EN")
+        self.statusBar().showMessage("Voice language: " + ("বাংলা" if nxt == "bn-BD" else "English"))
+
     def voice_typing(self, focus_result=True):
         # In-app speech-to-text (Windows Win+H dictation does not see
         # this Qt text box as a text field, so we record + recognise
@@ -553,10 +564,8 @@ class MainWindow(QMainWindow):
             with sr.Microphone() as source:
                 r.adjust_for_ambient_noise(source, duration=0.4)
                 audio = r.listen(source, timeout=10, phrase_time_limit=30)
-            try:
-                text = r.recognize_google(audio, language="bn-BD")
-            except Exception:
-                text = r.recognize_google(audio, language="en-US")
+            # English only, and no spaces at all in the result.
+            text = r.recognize_google(audio, language=self.settings.value("voiceLang", "en-US")).replace(" ", "")
             self.signals.voice_text.emit(text)
         except Exception as e:
             self.signals.voice_text.emit("")
@@ -567,7 +576,7 @@ class MainWindow(QMainWindow):
     def on_voice_text(self, text):
         if text:
             cur = self.result.toPlainText()
-            self.result.setPlainText((cur + " " + text).strip() if cur else text)
+            self.result.setPlainText((cur + text) if cur else text)
             QApplication.clipboard().setText(self.result.toPlainText())
             self.statusBar().showMessage("Voice text written + copied. Paste anywhere with Ctrl+V.")
         else:
