@@ -7,6 +7,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.util.Base64
 import android.view.View
 import android.widget.*
@@ -89,6 +92,7 @@ class MainActivity : Activity() {
     private lateinit var languageSpinner: Spinner
     private lateinit var accuracySpinner: Spinner
     private lateinit var popupButton: Button
+    private var voiceEditRef: EditText? = null
 
     private val cleanupValues = listOf("exact", "handwriting", "formatted", "table")
     private val cleanupLabels = listOf("Exact — হুবহু উদ্ধার", "Handwriting — হিজিবিজি পরিষ্কার", "Formatted — ফরম্যাটেড নোট", "Table — টেবিল/রসিদ")
@@ -158,6 +162,29 @@ class MainActivity : Activity() {
                 getSharedPreferences("prefs", MODE_PRIVATE).edit().putBoolean("dark", !dark).apply(); recreate()
             }
         })
+
+        val voiceEdit = EditText(this).apply { hint = "🎤 Voice typing — বললে এখানে লেখা হবে"; minLines = 3 }
+        root.addView(label("Voice Typing:"))
+        root.addView(voiceEdit)
+        root.addView(Button(this).apply {
+            text = "🎤 Voice typing শুরু করুন"; setBackgroundColor(0xFF00897B.toInt()); setTextColor(0xFFFFFFFF.toInt()); textSize = 16f
+            setOnClickListener {
+                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "বলুন…")
+                }
+                try { startActivityForResult(i, 77) } catch (e: Exception) { toast("Voice typing পাওয়া যায়নি।") }
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "📋 Voice text Copy"; setBackgroundColor(0xFF1565C0.toInt()); setTextColor(0xFFFFFFFF.toInt())
+            setOnClickListener {
+                val cm = getSystemService(ClipboardManager::class.java)
+                cm.setPrimaryClip(ClipData.newPlainText("voice", voiceEdit.text.toString())); toast("Copy হয়েছে।")
+            }
+        })
+        voiceEditRef = voiceEdit
         root.addView(popupButton)
         root.addView(TextView(this).apply {
             text = "Popup Show করলে screen-এর এক পাশে ছোট bubble ভেসে থাকবে। টেনে যেকোনো জায়গায় move করা যাবে। Bubble-এ click করলে screen capture করে লেখা বের হবে। Popup Off করলে bubble hide হয়ে যাবে।"
@@ -167,6 +194,14 @@ class MainActivity : Activity() {
         updatePopupButton()
     }
 
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 77 && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: ""
+            voiceEditRef?.let { it.append(if (it.text.isEmpty()) spoken else " " + spoken) }
+        }
+    }
     override fun onResume() {
         super.onResume()
         updatePopupButton()
