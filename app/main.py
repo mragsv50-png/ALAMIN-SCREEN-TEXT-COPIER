@@ -537,12 +537,13 @@ class MainWindow(QMainWindow):
         # Click where you want the text first (here or any other app),
         # then press this button / Alt+V and speak; text is typed there
         # and can be copied with the Copy button.
-        if focus_result: self.result.setFocus()
+        if focus_result:
+            self.show_window(); self.result.setFocus()
+            cursor = self.result.textCursor(); cursor.movePosition(cursor.MoveOperation.End); self.result.setTextCursor(cursor)
         self.statusBar().showMessage("Voice typing: speak now — Windows dictation is listening (Win+H).")
-        try:
-            keyboard.send("windows+h")
-        except Exception as e:
-            self.statusBar().showMessage(f"Voice typing could not start: {e}")
+        # Delay so the text field truly has focus before Win+H,
+        # otherwise Windows says 'select a text field'.
+        QTimer.singleShot(450, lambda: keyboard.send("windows+h"))
 
     def copy_result(self):
         text = self.result.toPlainText()
