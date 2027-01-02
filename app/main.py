@@ -55,6 +55,7 @@ def is_autostart_enabled():
 class Signals(QObject):
     hotkey = Signal()
     voice = Signal()
+    voice_text = Signal(str)
     ocr_done = Signal(str)
     ocr_error = Signal(str)
 
@@ -181,7 +182,8 @@ class MainWindow(QMainWindow):
         self.settings = QSettings(ORG, APP_ID)
         self.signals = Signals()
         self.signals.hotkey.connect(self.capture_region)
-        self.signals.voice.connect(lambda: self.voice_typing(focus_result=False))
+        self.signals.voice.connect(lambda: self.voice_typing())
+        self.signals.voice_text.connect(self.on_voice_text)
         self.signals.ocr_done.connect(self.on_ocr_done)
         self.signals.ocr_error.connect(self.on_ocr_error)
         self.current_image = None
@@ -533,17 +535,43 @@ class MainWindow(QMainWindow):
         QMessageBox.critical(self, "OCR error", f"{error}\\n\\nCheck internet connection, API key, and LipiClear credit balance.")
 
     def voice_typing(self, focus_result=True):
-        # Windows built-in dictation (Win+H) types into the focused box.
-        # Click where you want the text first (here or any other app),
-        # then press this button / Alt+V and speak; text is typed there
-        # and can be copied with the Copy button.
-        if focus_result:
-            self.show_window(); self.result.setFocus()
-            cursor = self.result.textCursor(); cursor.movePosition(cursor.MoveOperation.End); self.result.setTextCursor(cursor)
-        self.statusBar().showMessage("Voice typing: speak now — Windows dictation is listening (Win+H).")
-        # Delay so the text field truly has focus before Win+H,
-        # otherwise Windows says 'select a text field'.
-        QTimer.singleShot(450, lambda: keyboard.send("windows+h"))
+        # In-app speech-to-text (Windows Win+H dictation does not see
+        # this Qt text box as a text field, so we record + recognise
+        # ourselves and write the words into the box automatically).
+        if getattr(self, "_listening", False):
+            self.statusBar().showMessage("Already listening — speak now…")
+            return
+        self._listening = True
+        self.show_window(); self.result.setFocus()
+        self.statusBar().showMessage("🎤 Listening… speak now, words will appear in the box.")
+        threading.Thread(target=self._voice_worker, daemon=True).start()
+
+    def _voice_worker(self):
+        try:
+            import speech_recognition as sr
+            r = sr.Recognizer(); r.pause_threshold = 1.2
+            with sr.Microphone() as source:
+                r.adjust_for_ambient_noise(source, duration=0.4)
+                audio = r.listen(source, timeout=10, phrase_time_limit=30)
+            try:
+                text = r.recognize_google(audio, language="bn-BD")
+            except Exception:
+                text = r.recognize_google(audio, language="en-US")
+            self.signals.voice_text.emit(text)
+        except Exception as e:
+            self.signals.voice_text.emit("")
+            self.signals.ocr_error.emit(f"Voice typing: {e}")
+        finally:
+            self._listening = False
+
+    def on_voice_text(self, text):
+        if text:
+            cur = self.result.toPlainText()
+            self.result.setPlainText((cur + " " + text).strip() if cur else text)
+            QApplication.clipboard().setText(self.result.toPlainText())
+            self.statusBar().showMessage("Voice text written + copied. Paste anywhere with Ctrl+V.")
+        else:
+            self.statusBar().showMessage("Voice typing: nothing heard, try again.")
 
     def copy_result(self):
         text = self.result.toPlainText()
