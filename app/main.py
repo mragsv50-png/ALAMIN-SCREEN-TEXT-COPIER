@@ -54,6 +54,7 @@ def is_autostart_enabled():
 
 class Signals(QObject):
     hotkey = Signal()
+    voice = Signal()
     ocr_done = Signal(str)
     ocr_error = Signal(str)
 
@@ -180,6 +181,7 @@ class MainWindow(QMainWindow):
         self.settings = QSettings(ORG, APP_ID)
         self.signals = Signals()
         self.signals.hotkey.connect(self.capture_region)
+        self.signals.voice.connect(lambda: self.voice_typing(focus_result=False))
         self.signals.ocr_done.connect(self.on_ocr_done)
         self.signals.ocr_error.connect(self.on_ocr_error)
         self.current_image = None
@@ -240,6 +242,8 @@ class MainWindow(QMainWindow):
         bottom = QHBoxLayout()
         run_btn = QPushButton("🔍 Extract text")
         run_btn.clicked.connect(self.run_ocr)
+        voice_btn = QPushButton("🎤 Voice typing")
+        voice_btn.clicked.connect(self.voice_typing)
         copy_btn = QPushButton("📋 Copy")
         copy_btn.clicked.connect(self.copy_result)
         clear_btn = QPushButton("Clear")
@@ -248,7 +252,7 @@ class MainWindow(QMainWindow):
         self.enhance_check.setToolTip("Apply contrast and sharpening before OCR.")
         history_btn = QPushButton("History")
         history_btn.clicked.connect(self.show_history)
-        bottom.addWidget(run_btn); bottom.addWidget(copy_btn); bottom.addWidget(clear_btn)
+        bottom.addWidget(run_btn); bottom.addWidget(voice_btn); bottom.addWidget(copy_btn); bottom.addWidget(clear_btn)
         bottom.addWidget(self.enhance_check); bottom.addWidget(history_btn); bottom.addStretch(1)
         layout.addLayout(bottom)
         self.setStatusBar(QStatusBar())
@@ -272,6 +276,7 @@ class MainWindow(QMainWindow):
     def register_hotkey(self):
         try:
             keyboard.add_hotkey("alt+q", lambda: self.signals.hotkey.emit(), suppress=False, trigger_on_release=True)
+            keyboard.add_hotkey("alt+v", lambda: self.signals.voice.emit(), suppress=False, trigger_on_release=True)
         except Exception as e:
             self.statusBar().showMessage(f"Global shortcut could not be registered: {e}")
 
@@ -526,6 +531,18 @@ class MainWindow(QMainWindow):
             self.tray.showMessage(APP_NAME, "OCR failed — open the app to see the error.", QSystemTrayIcon.MessageIcon.Warning, 3000)
             return
         QMessageBox.critical(self, "OCR error", f"{error}\\n\\nCheck internet connection, API key, and LipiClear credit balance.")
+
+    def voice_typing(self, focus_result=True):
+        # Windows built-in dictation (Win+H) types into the focused box.
+        # Click where you want the text first (here or any other app),
+        # then press this button / Alt+V and speak; text is typed there
+        # and can be copied with the Copy button.
+        if focus_result: self.result.setFocus()
+        self.statusBar().showMessage("Voice typing: speak now — Windows dictation is listening (Win+H).")
+        try:
+            keyboard.send("windows+h")
+        except Exception as e:
+            self.statusBar().showMessage(f"Voice typing could not start: {e}")
 
     def copy_result(self):
         text = self.result.toPlainText()
