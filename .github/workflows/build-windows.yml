@@ -19,7 +19,7 @@ jobs:
           pip install -r requirements.txt pyinstaller
       - name: Build portable application executable
         run: |
-          pyinstaller --noconfirm --clean --windowed --onefile --name ALAMIN_SCREEN_TEXT_COPIER --collect-all keyring --hidden-import keyring.backends.Windows app/main.py
+          pyinstaller --noconfirm --clean --windowed --onefile --name ALAMIN_SCREEN_TEXT_COPIER --collect-all keyring --collect-all speech_recognition --hidden-import keyring.backends.Windows app/main.py
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
       - name: Build installer
@@ -37,8 +37,8 @@ jobs:
       - name: Publish installer to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.1
-          name: ALAMIN SCREEN TEXT COPIER v1.6.1
+          tag_name: v1.7.0
+          name: ALAMIN SCREEN TEXT COPIER v1.7.0
           files: |
             release/ALAMIN_SCREEN_TEXT_COPIER_Setup.exe
             dist/ALAMIN_SCREEN_TEXT_COPIER.exe
